@@ -1,0 +1,51 @@
+---
+title: "Practical Machine Learning: Prediction Assignment"
+author: "Shreedhar Modi"
+output: html_document
+---
+
+```{r}
+knitr::opts_chunk$set(echo = TRUE)
+set.seed(62433)
+library(caret)
+library(randomForest)
+library(gbm)
+library(tidyverse)
+
+train_path <- "pml-training.csv"
+test_path  <- "pml-testing.csv"
+pml_train <- read.csv(train_path, na.strings=c("NA","","#DIV/0!"))
+pml_test  <- read.csv(test_path,  na.strings=c("NA","","#DIV/0!"))
+drop_meta <- c("X","user_name","raw_timestamp_part_1","raw_timestamp_part_2",
+               "cvtd_timestamp","new_window","num_window")
+pml_train <- pml_train %>% select(-all_of(drop_meta))
+pml_test  <- pml_test  %>% select(-any_of(drop_meta))
+na_frac <- sapply(pml_train, function(x) mean(is.na(x)))
+keep <- names(na_frac[na_frac < 0.95])
+pml_train <- pml_train[, keep]
+pml_test  <- pml_test[, intersect(keep, names(pml_test))]
+pml_train$classe <- factor(pml_train$classe)
+
+inTrain <- createDataPartition(pml_train$classe, p = 0.7, list = FALSE)
+train_df <- pml_train[inTrain, ]
+valid_df <- pml_train[-inTrain, ]
+
+ctrl <- trainControl(method="repeatedcv", number=5, repeats=2)
+set.seed(62433)
+fit_rf <- train(classe ~ ., data=train_df, method="rf",
+                trControl=ctrl, tuneLength=3)
+
+pred_rf <- predict(fit_rf, valid_df)
+acc <- mean(pred_rf == valid_df$classe)
+acc
+
+final_model <- update(fit_rf, data=pml_train)
+pred20 <- predict(final_model, newdata=pml_test)
+pred20
+
+for (i in 1:length(pred20)) {
+  write.table(pred20[i],
+              file = paste0("problem_id_", i, ".txt"),
+              quote = FALSE, row.names = FALSE, col.names = FALSE)
+}
+```
